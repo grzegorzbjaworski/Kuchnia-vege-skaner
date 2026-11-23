@@ -1977,6 +1977,8 @@ async function loadCoach(fresh){
   if(r[0].status==="fulfilled"){ CO.wel={}; (r[0].value.days||[]).forEach(d=>CO.wel[d.id]=d); }
   if(r[1].status==="fulfilled"&&r[2].status==="fulfilled") CO.acts=[...(r[1].value.activities||[]),...(r[2].value.activities||[])];
   else if(r[1].status==="fulfilled") CO.acts=r[1].value.activities||[];
+  /* basen: liczy się cała sesja z przerwami przy ścianie (elapsed), czas samego pływania zostaje w swim_moving */
+  CO.acts.forEach(a=>{ if(/Swim/.test(a.type||"")&&a.elapsed_time>a.moving_time&&!a.swim_moving){ a.swim_moving=a.moving_time; a.moving_time=a.elapsed_time; } });
   if(r[3].status==="fulfilled") CO.plan=r[3].value.events||[];
   if(r[4].status==="fulfilled") CO.prof=r[4].value;
   const bad=r.find(x=>x.status==="rejected");
