@@ -459,6 +459,18 @@ input[type=date].fIn{min-width:0;width:100%;-webkit-appearance:none;appearance:n
 .rN{grid-column:2/-1;font-size:12px;color:var(--muted)}
 .rAll{margin:8px 0}
 .rAll summary{cursor:pointer;padding:6px 0;font-size:14px}
+.acw.ok{color:var(--green)} .acw.warn{color:var(--amber)} .acw.hi{color:var(--over)} .acw.lo{color:var(--muted)}
+.decList{margin-top:8px}
+.decRow{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:8px;align-items:center;padding:7px 0;border-top:1px solid var(--line-soft);font-size:14px}
+.decRow:first-child{border-top:0}
+.decRow b.ok{color:var(--green)} .decRow b.warn{color:var(--amber)} .decRow b.hi{color:var(--over)}
+.wxRow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:8px}
+.wxD{display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 0;border-radius:10px;background:var(--line-soft);font-size:13px}
+.wxD.bad{background:color-mix(in srgb,var(--over) 14%,transparent)}
+.wxN{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase}
+.wxI{font-size:18px;line-height:1.3}
+.wxS{font-size:11px;color:var(--muted)}
+.wxB{font-size:10.5px;font-weight:700;color:var(--green)}
 .repRow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:8px 0;border-top:1px solid var(--line-soft);font-size:14.5px;align-items:baseline}
 .repRow b{font-size:15.5px}
 .repSub{grid-column:1/-1;font-size:12.5px;color:var(--muted)}
@@ -1962,6 +1974,37 @@ async function initCoach(){
   if(!CO.mcp){ CO.err={code:"not_granted"}; coRender(); return; }
   loadCoach(false);
 }
+/* pogoda na 7 dni (narzędzie get_weather na serwerze) — dodatek, błąd nie psuje reszty */
+async function loadWeather(fresh){
+  try{ const w=await gCall("get_weather",{days:7},fresh?"fresh":"read"); CO.wx=w&&w.days?w.days:null; CO.wxErr=null; }
+  catch(e){ CO.wx=null; CO.wxErr=e; }
+  coRender();
+}
+/* dryf tętna (aerobic decoupling) w dłuższych biegach: tempo/tętno w 1. i 2. połowie, bez rozgrzewki i schłodzenia */
+let DEC=null, decBusy=false;
+function decoupling(st){
+  const t=st.time||[], hr=st.heartrate||[], v=st.velocity_smooth||[]; if(t.length<20) return null;
+  const T=t[t.length-1], pts=[];
+  for(let i=0;i<t.length;i++) if(t[i]>=480&&t[i]<=T-300&&hr[i]>60&&v[i]>1.2) pts.push([v[i],hr[i]]);
+  if(pts.length<20) return null;
+  const h=Math.floor(pts.length/2), ef=a=>a.reduce((x,p)=>x+p[0],0)/a.reduce((x,p)=>x+p[1],0);
+  const e1=ef(pts.slice(0,h)), e2=ef(pts.slice(h));
+  return Math.round((e1-e2)/e1*1000)/10;
+}
+async function loadDecoupling(){
+  if(decBusy||!CO.ready) return; decBusy=true;
+  DEC=DEC||(await get("decouple"))||{};
+  const today=iso(new Date());
+  const runs=CO.acts.filter(a=>RUN_T.test(a.type||"")&&(a.moving_time||0)>=2100&&(a.start_date_local||"").slice(0,10)>=addDays(today,-70))
+    .sort((a,b)=>a.start_date_local<b.start_date_local?1:-1).slice(0,8);
+  let changed=false;
+  for(const a of runs){ if(DEC[a.id]) continue;
+    try{ const d=await gCall("get_activity_details",{activity_id:a.id,include_streams:true},"read");
+      const pct=decoupling(d.streams||{}); DEC[a.id]={d:a.start_date_local.slice(0,10),v:pct,min:Math.round(a.moving_time/60),hr:a.average_heartrate}; changed=true; }
+    catch(e){ break; } }
+  if(changed) set("decouple",DEC);
+  decBusy=false; if(tab==="train"&&coTab==="prog") render();
+}
 async function loadCoach(fresh){
   if(!CO.mcp || CO.loading) return;
   CO.loading=true; if(fresh) coRender();
@@ -1986,6 +2029,7 @@ async function loadCoach(fresh){
   if(ok){ CO.ready=true; CO.at=Date.now(); indexCoach(); }
   CO.loading=false; coRender();
   if(ok && !fresh) syncWeights();
+  if(ok) loadWeather(fresh);
 }
 async function afterWrite(msg){
   try{ await CO.mcp.invalidate(GSRV); }catch(e){}
@@ -2281,6 +2325,22 @@ function coWeekData(mon){
   });
   return {days, sum, pl, dn, nPl, nDn};
 }
+/* kod pogody WMO → ikona */
+const wxIco=c=>c==null?"·":c===0?"☀️":c<=2?"🌤":c===3?"☁️":c<=48?"🌫":c<=57?"🌦":c<=67?"🌧":c<=77?"🌨":c<=82?"🌧":c<=86?"🌨":"⛈";
+function wxCard(days){
+  if(!CO.wx){ return CO.wxErr?`<div class="setSub" style="margin:-4px 0 10px">Pogoda niedostępna — włącz narzędzie „Get weather” w ustawieniach connectora Garmin.</div>`:""; }
+  const by=Object.fromEntries(CO.wx.map(d=>[d.data,d])), list=days.includes(iso(new Date()))?CO.wx:days.map(d=>by[d]).filter(Boolean);
+  if(!list.length) return "";
+  return `<div class="slot wx">
+    <div class="slotHead"><div class="slotName">Pogoda · Wiedeń</div><div class="slotKcal">7 dni · najlepsze okno</div></div>
+    <div class="wxRow">${list.map(d=>{const b=d.najlepsze_okno, cold=b&&b.odczuwalna<=-5, wet=(d.opad_szansa_proc||0)>=60;
+      return `<div class="wxD${cold||wet?" bad":""}"><span class="wxN">${DAYS[dowIdx(d.data)]}</span><span class="wxI">${wxIco(d.kod_pogody)}</span>
+        <b class="num">${d.temp_max}°</b><span class="wxS num">${d.temp_min}°</span>
+        <span class="wxS">${d.opad_szansa_proc!=null?d.opad_szansa_proc+"%":""}</span>
+        ${b?`<span class="wxB num">${b.od.replace(":00","")}–${b.do.replace(":00","")}</span>`:""}</div>`;}).join("")}</div>
+    <div class="setSub" style="margin-top:6px">Pod dniem: szansa opadów i najlepsze 2 godziny na trening na zewnątrz (najsuchsze, najmniej wietrzne, najcieplej). Czerwone tło: mróz odczuwalny ≤ −5° albo duża szansa opadów — rozważ trenażer.</div>
+  </div>`;
+}
 function viewWeek(){
   const today=iso(new Date()), mon=coWeek||monday(today), W=coWeekData(mon), sun=addDays(mon,6);
   const maxT=Math.max(3600, ...W.days.map(d=>{const D=coDay(d);return Math.max(D.items.reduce((a,x)=>a+Math.max(x.ev.moving_time||0,x.act?x.act.moving_time:0),0)+D.extra.reduce((a,x)=>a+x.moving_time,0),0)}));
@@ -2298,6 +2358,7 @@ function viewWeek(){
     <button class="arw" data-coweek="7" aria-label="Następny tydzień">›</button>
   </div>
   ${trips.map(t=>`<div class="tip trip" style="margin-bottom:10px">✈ ${esc(t.name)} · ${dm(t.date)}–${dm(t.end_date||t.date)}</div>`).join("")}
+  ${wxCard(W.days)}
   <div class="slot">
     ${wkNote?`<details class="wkGoal"><summary><span class="slotName">${esc(wkNote.name)}</span><span class="linkish">cel tygodnia</span></summary><div class="slotSub">${esc(wkNote.description||"")}</div></details>`:""}
     <div class="bars" aria-hidden="true">
@@ -2433,6 +2494,17 @@ function viewCoProg(){
   const cum=(from,to)=>{let k=0;const pts=[{x:1,y:0}];for(let d=from;d<=to;d=addDays(d,1)){CO.acts.forEach(a=>{if(RUN_T.test(a.type||"")&&(a.start_date_local||"").slice(0,10)===d)k+=a.distance_km||0;});pts.push({x:+d.slice(8),y:k});}return pts;};
   const kmNow=cum(mStart,today), kmPrev=cum(pStart,pEnd), dayN=+today.slice(8);
   const prevSame=(kmPrev.find(p=>p.x===dayN)||kmPrev[kmPrev.length-1]).y, MON=["styczeń","luty","marzec","kwiecień","maj","czerwiec","lipiec","sierpień","wrzesień","październik","listopad","grudzień"];
+  /* ACWR = zmęczenie (ATL, 7 dni) / forma (CTL, 42 dni) */
+  const acw=wd.filter(w=>w.ctl>3&&w.id>=addDays(today,-56)).map(w=>({x:xo(w.id),y:Math.round(w.atl/w.ctl*100)/100}));
+  const acNow=acw.length?acw[acw.length-1].y:null;
+  const acLab=acNow==null?"":acNow<0.8?"mało bodźców":acNow<=1.3?"bezpiecznie":acNow<=1.5?"uwaga":"wysokie ryzyko";
+  const acCls=acNow==null?"":acNow<0.8?"lo":acNow<=1.3?"ok":acNow<=1.5?"warn":"hi";
+  /* VO2max z zegarka */
+  const vo=Object.values(CO.wel).filter(w=>w.vo2max).sort((a,b)=>a.id<b.id?-1:1).map(w=>({x:xo(w.id),y:w.vo2max,d:w.id}));
+  /* dryf tętna z ostatnich dłuższych biegów */
+  if(!DEC&&!decBusy) setTimeout(loadDecoupling,50);
+  const decL=DEC?Object.entries(DEC).map(([id,x])=>({id,...x})).filter(x=>x.v!=null).sort((a,b)=>a.d<b.d?1:-1).slice(0,6):[];
+  const decCls=v=>v<5?"ok":v<8?"warn":"hi";
   /* realizacja planu: 4 ostatnie tygodnie */
   let pN=0,dN=0; for(let d=addDays(today,-28); d<today; d=addDays(d,1)) coDay(d).items.forEach(({ev,act})=>{ if(/^\(opcjonalnie\)/i.test(ev.name||"")&&!act) return; pN++; if(act) dN++; });
   return `
@@ -2464,6 +2536,32 @@ function viewCoProg(){
     <div class="slotHead"><div class="slotName">Forma i zmęczenie</div><div class="slotKcal">${lw?"forma "+Math.round(lw.ctl)+" · świeżość "+Math.round(lw.ctl-lw.atl):""}</div></div>
     ${lineChart([ctlS,atlS],{})}
     <div class="setSub">Zielona: forma (średnie obciążenie 6 tygodni). Czerwona: zmęczenie (7 dni). Gdy czerwona jest dużo wyżej — czas na lżejszy dzień.</div>
+  </div>
+  <div class="slot">
+    <div class="slotHead"><div class="slotName">Ryzyko przeciążenia (ACWR)</div><div class="slotKcal">8 tygodni</div></div>
+    ${acNow!=null?`<div class="tstats" style="margin-top:8px">
+      <div><b class="num acw ${acCls}">${nf(acNow,2)}</b><span>teraz · ${acLab}</span></div>
+      <div><b class="num">0,8–1,3</b><span>strefa bezpieczna</span></div>
+      <div><b class="num">&gt; 1,5</b><span>wysokie ryzyko</span></div></div>
+    ${lineChart([{lab:"ACWR",c:"var(--water)",pts:acw}],{h:120,goal:1.3,goalLab:"1,3 — granica",fmt:v=>nf(v,1),span:0.6})}
+    <div class="setSub">Stosunek obciążenia z ostatniego tygodnia do średniej z ok. 6 tygodni. Skok powyżej 1,3–1,5 (np. po nagle dłuższym treningu) to sygnał, że kolejne dni powinny być lżejsze — wtedy rośnie ryzyko kontuzji.</div>`
+    :`<div class="empty">Za mało danych.</div>`}
+  </div>
+  <div class="slot">
+    <div class="slotHead"><div class="slotName">Dryf tętna w dłuższych biegach</div><div class="slotKcal">biegi ≥ 35 min</div></div>
+    ${decL.length?`<div class="decList">${decL.map(x=>`<div class="decRow"><span>${dm(x.d)}</span><span class="setSub">${x.min} min${x.hr?" · "+x.hr+" bpm":""}</span><b class="num ${decCls(x.v)}">${x.v>0?"+":""}${nf(x.v,1)}%</b></div>`).join("")}</div>`
+      :`<div class="empty">${decBusy||!DEC?"Liczę z przebiegów tętna i tempa…":"Brak dłuższych biegów z ostatnich 10 tygodni."}</div>`}
+    <div class="setSub">Porównuje tempo do tętna w 1. i 2. połowie biegu (bez pierwszych 8 i ostatnich 5 minut). Poniżej 5% — baza tlenowa trzyma, można wydłużać; 5–8% — w porządku; powyżej 8% — za szybko, za gorąco albo zmęczenie. Podbiegi i marsz zaburzają wynik.</div>
+  </div>
+  <div class="slot">
+    <div class="slotHead"><div class="slotName">VO₂max (Garmin)</div><div class="slotKcal">${vo.length?dm(vo[vo.length-1].d):""}</div></div>
+    ${vo.length?`<div class="tstats" style="margin-top:8px">
+      <div><b class="num">${vo[vo.length-1].y}</b><span>teraz</span></div>
+      <div><b class="num">${vo[0].y}</b><span>${dm(vo[0].d)}</span></div>
+      <div><b class="num">${vo[vo.length-1].y-vo[0].y>0?"+":""}${vo[vo.length-1].y-vo[0].y}</b><span>zmiana</span></div></div>
+    ${vo.length>1?lineChart([{lab:"VO2max",c:"var(--green)",pts:vo}],{h:110,span:4}):""}
+    <div class="setSub">Szacunek zegarka z biegów z tętnem. Zmienia się powoli — patrz na trend z kilku miesięcy.</div>`
+    :`<div class="empty">Zegarek jeszcze nie podał VO₂max.</div>`}
   </div>
   <div class="slot">
     <div class="slotHead"><div class="slotName">Tętno spoczynkowe i HRV</div><div class="slotKcal">8 tygodni</div></div>
@@ -2554,6 +2652,8 @@ Strefy tętna (górne granice stref Z1..Z7): ${JSON.stringify(zones)}
 Plan (od tygodnia temu do 3 tygodni naprzód): ${JSON.stringify(plan)}
 Treningi z Garmina (14 dni): ${JSON.stringify(acts)}
 Regeneracja (7 dni): ${JSON.stringify(wel)}
+Obciążenie: ACWR (ATL/CTL) ${(()=>{const w=CO.wel[t]||CO.wel[addDays(t,-1)];return w&&w.ctl>3?(Math.round(w.atl/w.ctl*100)/100):"brak"})()} (bezpiecznie 0,8–1,3; powyżej 1,5 wysokie ryzyko). Dryf tętna ostatnich dłuższych biegów: ${DEC?JSON.stringify(Object.values(DEC).filter(x=>x.v!=null).sort((a,b)=>a.d<b.d?1:-1).slice(0,4).map(x=>x.d+": "+x.v+"%")):"nie policzony"} (<5% baza trzyma, >8% za szybko/zmęczenie). VO2max: ${(Object.values(CO.wel).filter(w=>w.vo2max).sort((a,b)=>a.id<b.id?1:-1)[0]||{}).vo2max||"brak"}.
+Pogoda Wiedeń (7 dni, najlepsze okno na trening): ${CO.wx?JSON.stringify(CO.wx.map(d=>d.data.slice(5)+" "+d.temp_min+"…"+d.temp_max+"°C, opady "+(d.opad_szansa_proc??"?")+"%, wiatr "+d.wiatr_max_kmh+" km/h"+(d.najlepsze_okno?", okno "+d.najlepsze_okno.od+"–"+d.najlepsze_okno.do:""))):"niedostępna"}. Przy mrozie odczuwalnym ≤ −5°, oblodzeniu albo ulewie możesz zaproponować trenażer zamiast biegu/roweru na zewnątrz albo przesunięcie treningu na lepsze okno.
 Jedzenie dziś (z dziennika w tej aplikacji; dzień jeszcze trwa): ${JSON.stringify(await foodFor(t))}
 Jedzenie ostatnie 6 dni (kcal zjedzone / cel, białko g; 0 = brak wpisów): ${JSON.stringify(await Promise.all([1,2,3,4,5,6].map(async i=>{const f=await foodFor(addDays(t,-i));return f.data.slice(5)+": "+f.zjedzone_kcal+"/"+f.cel_kcal+", B "+f.bialko_g.split(" ")[0];})))}
 Poranna mobilność (cel codziennie ok. 10 min, 5 dni w tygodniu to sukces): w tym tygodniu ${mobStats(t).n}/7, ostatnie 14 dni ${Array.from({length:14},(_,i)=>MOB[addDays(t,-i)]?1:0).reduce((a,b)=>a+b,0)}/14, seria ${mobStats(t).streak} dni.
