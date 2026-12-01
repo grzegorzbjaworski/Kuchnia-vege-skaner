@@ -1991,16 +1991,22 @@ function decoupling(st){
   const e1=ef(pts.slice(0,h)), e2=ef(pts.slice(h));
   return Math.round((e1-e2)/e1*1000)/10;
 }
+/* realne tempo przy tętnie ~140: średnia prędkość z punktów 135–145 bpm (bez pierwszych 8 min, bez marszu) */
+function hrPace(st){
+  const t=st.time||[], hr=st.heartrate||[], v=st.velocity_smooth||[]; let n=0, sv=0;
+  for(let i=0;i<t.length;i++) if(t[i]>=480&&hr[i]>=135&&hr[i]<=145&&v[i]>1.5){ n++; sv+=v[i]; }
+  return n>=8?Math.round(1000/(sv/n)):null;
+}
 async function loadDecoupling(){
   if(decBusy||!CO.ready) return; decBusy=true;
   DEC=DEC||(await get("decouple"))||{};
   const today=iso(new Date());
-  const runs=CO.acts.filter(a=>RUN_T.test(a.type||"")&&(a.moving_time||0)>=2100&&(a.start_date_local||"").slice(0,10)>=addDays(today,-70))
-    .sort((a,b)=>a.start_date_local<b.start_date_local?1:-1).slice(0,8);
+  const runs=CO.acts.filter(a=>RUN_T.test(a.type||"")&&(a.moving_time||0)>=1200&&(a.start_date_local||"").slice(0,10)>=addDays(today,-183))
+    .sort((a,b)=>a.start_date_local<b.start_date_local?1:-1).slice(0,45);
   let changed=false;
-  for(const a of runs){ if(DEC[a.id]) continue;
+  for(const a of runs){ if(DEC[a.id]&&"p" in DEC[a.id]) continue;
     try{ const d=await gCall("get_activity_details",{activity_id:a.id,include_streams:true},"read");
-      const pct=decoupling(d.streams||{}); DEC[a.id]={d:a.start_date_local.slice(0,10),v:pct,min:Math.round(a.moving_time/60),hr:a.average_heartrate}; changed=true; }
+      const st=d.streams||{}, pct=a.moving_time>=2100?decoupling(st):null; DEC[a.id]={d:a.start_date_local.slice(0,10),v:pct,p:hrPace(st),min:Math.round(a.moving_time/60),hr:a.average_heartrate}; changed=true; }
     catch(e){ break; } }
   if(changed) set("decouple",DEC);
   decBusy=false; if(tab==="train"&&coTab==="prog") render();
@@ -2100,7 +2106,8 @@ function readiness(d){
 /* tempo przy tętnie 140 — główna miara bazy tlenowej */
 function pace140(){
   const pts=CO.acts.filter(a=>RUN_T.test(a.type) && a.moving_time>=1200 && a.distance_km>2 && a.average_heartrate>=120 && a.average_heartrate<=160)
-    .map(a=>{ const v=a.distance_km*1000/a.moving_time; return {d:a.start_date_local.slice(0,10), s:1000/(v*140/a.average_heartrate), a}; })
+    .map(a=>{ const v=a.distance_km*1000/a.moving_time, r=DEC&&DEC[a.id]&&DEC[a.id].p;
+      return {d:a.start_date_local.slice(0,10), s:r||1000/(v*140/a.average_heartrate), real:!!r, a}; })
     .sort((x,y)=>x.d<y.d?-1:1);
   // biegi z wyraźnie błędnym pomiarem (GPS, zapis z roweru) odstają o ponad 30% od mediany
   const med=pts.map(p=>p.s).sort((a,b)=>a-b)[Math.floor(pts.length/2)];
@@ -2517,7 +2524,7 @@ function viewCoProg(){
       <div><b class="num">${last.y<=first.y?"−":"+"}${pace(Math.abs(first.y-last.y))}</b><span>${last.y<=first.y?"szybciej":"wolniej"}</span></div>
     </div>
     ${lineChart([{lab:"tempo przy 140",c:"var(--run)",pts:roll},{lab:"biegi",c:"var(--run)",line:false,dots:true,pts:P.map(p=>({x:xo(p.d),y:p.s}))}],{fmt:pace,inv:true,goal:341,goalLab:"5:41 = półmaraton sub 2:00"})}
-    <div class="setSub">Każdy spokojny bieg przeliczony na tempo, jakie miałbyś przy tętnie 140. Linia to średnia z 4 ostatnich biegów — im wyżej, tym szybciej przy tym samym tętnie.</div>`
+    <div class="setSub">Twoje „dzień pierwszy kontra teraz”: jakim tempem biegasz przy tętnie ok. 140. Liczone z odcinków biegu, na których tętno było między 135 a 145${P.some(p=>!p.real)?" (biegi bez takich odcinków — szacunek ze średnich)":""}. Linia to średnia z 4 ostatnich biegów — im wyżej, tym szybciej przy tym samym wysiłku.</div>`
     :`<div class="empty">Brak spokojnych biegów ≥ 20 min z tętnem.</div>`}
   </div>
   <div class="slot">
