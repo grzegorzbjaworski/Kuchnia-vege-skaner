@@ -2011,6 +2011,17 @@ async function loadDecoupling(){
   if(changed) set("decouple",DEC);
   decBusy=false; if(tab==="train"&&coTab==="prog") render();
 }
+/* ten sam trening zapisany dwa razy (np. zegarek + Rouvy): ten sam sport, start w odstępie ≤ 10 min, podobny czas — zostaje wersja z tętnem */
+function dedupeActs(list){
+  const fam=t=>/Ride/.test(t||"")?"bike":RUN_T.test(t||"")?"run":/Swim/.test(t||"")?"swim":t;
+  const ts=a=>new Date(a.start_date_local).getTime(), score=a=>(a.average_heartrate?2:0)+(a.icu_average_watts?1:0);
+  const out=[];
+  for(const a of [...list].sort((x,y)=>score(y)-score(x))){
+    const dup=out.find(b=>fam(b.type)===fam(a.type)&&Math.abs(ts(b)-ts(a))<=600000&&Math.abs((b.moving_time||0)-(a.moving_time||0))<=Math.max(300,(a.moving_time||0)*0.15));
+    if(!dup) out.push(a);
+  }
+  const seen=new Set(); return list.filter(a=>out.includes(a)&&!seen.has(a.id)&&seen.add(a.id));
+}
 async function loadCoach(fresh){
   if(!CO.mcp || CO.loading) return;
   CO.loading=true; if(fresh) coRender();
@@ -2026,6 +2037,7 @@ async function loadCoach(fresh){
   if(r[0].status==="fulfilled"){ CO.wel={}; (r[0].value.days||[]).forEach(d=>CO.wel[d.id]=d); }
   if(r[1].status==="fulfilled"&&r[2].status==="fulfilled") CO.acts=[...(r[1].value.activities||[]),...(r[2].value.activities||[])];
   else if(r[1].status==="fulfilled") CO.acts=r[1].value.activities||[];
+  CO.acts=dedupeActs(CO.acts||[]);
   /* basen: liczy się cała sesja z przerwami przy ścianie (elapsed), czas samego pływania zostaje w swim_moving */
   CO.acts.forEach(a=>{ if(/Swim/.test(a.type||"")&&a.elapsed_time>a.moving_time&&!a.swim_moving){ a.swim_moving=a.moving_time; a.moving_time=a.elapsed_time; } });
   if(r[3].status==="fulfilled") CO.plan=r[3].value.events||[];
