@@ -517,7 +517,8 @@ input[type=date].fIn{min-width:0;width:100%;-webkit-appearance:none;appearance:n
     <div class="cvActs"><button data-cv="water">Szklanka wody</button><button data-cv="move">5 min ruchu</button></div>
     <p id="cvLeft" class="cvLeft"></p>
     <button class="cvWin" data-cv="win">Przeszło — wygrałem</button>
-    <button class="cvEat" data-cv="eat">Zjem coś i zapiszę</button>
+    <div class="cvEatL">Zjem coś — zapiszę:</div>
+    <div class="cvEats"><button id="cvPhoto" data-cv="eat" data-mealphoto="przekaska">Zrób zdjęcie</button><button data-cv="eat" data-quick="przekaska">Opisz słowami</button></div>
   </div>
 </div>
 
@@ -816,6 +817,7 @@ let craveT=null, craveEnd=0;
 function craveOpen(){
   const m=document.getElementById("crave"); if(!m) return;
   craveEnd=Date.now()+10*60e3; m.classList.add("on");
+  const ph=document.getElementById("cvPhoto"); if(ph) ph.hidden=!MEAL.img;
   document.getElementById("cvTip").textContent=CRAVE_TIPS[Math.floor(Math.random()*CRAVE_TIPS.length)];
   const left=kcalGoal()-totals().k;
   document.getElementById("cvLeft").textContent = left>0 ? `Na dziś zostało ${left} kcal. Jeśli zjesz, wybierz coś z białkiem: skyr, jogurt naturalny, jajko, warzywa z hummusem.` : `Dzisiejszy plan jest już wykorzystany — ta przekąska byłaby ponad plan.`;
@@ -836,7 +838,7 @@ document.addEventListener("click", e=>{
   else if(a==="move"){ toast("5 minut ruchu: przysiady, spacer po schodach albo mobilność."); }
   else if(a==="win"){ day.wins=(day.wins||0)+1; save(); craveClose(); render(); const w=weekWins();
     toast(w>=5?`Wygrana nr ${w} w tym tygodniu. To już nawyk!`:`Wygrana! W tym tygodniu: ${w}.`); }
-  else if(a==="eat"){ craveClose(); if(dateISO!==iso(new Date())) return; openPicker("przekaska"); }
+  else if(a==="eat"){ craveClose(); }
   else if(a==="x"){ craveClose(); }
 });
 
@@ -1684,12 +1686,22 @@ function quickSave(slot){
   day.meals[slot].push({q:{n,k,b:num("qB"),t:num("qT"),w:num("qW")},m:1});
   save(); closeSheet(); render(); toast(SLOTMAP[slot]+": dodano "+k+" kcal");
 }
+/* przekąski: [nazwa, kcal, białko, tłuszcz, węglowodany] — wartości przybliżone */
+const QUICK_SNACK = [
+  ["Masło orzechowe, 1 łyżka (15 g)",95,4,8,2],["Masło orzechowe, 2 łyżki (30 g)",190,8,16,4],
+  ["Garść orzechów (30 g)",190,5,17,4],["Czekolada, 2 kostki (20 g)",110,1,7,11],
+  ["Czekolada, pół tabliczki (50 g)",270,3,16,28],["Baton czekoladowy",250,3,12,32],
+  ["Ciastko / pierniczek",120,1,5,18],["Kawałek ciasta",350,5,18,42],
+  ["Garść żelków (40 g)",140,2,0,32],["Chipsy, mała paczka (40 g)",215,3,14,20],
+  ["Skyr naturalny (150 g)",95,17,0,6],["Jogurt naturalny (150 g)",90,6,4,7],
+  ["Banan",105,1,0,27],["Jabłko",80,0,0,21],["Kanapka z serem",280,13,11,30],["Kawa z mlekiem i cukrem",80,3,3,10]];
 function openQuick(slot){
   mealSheet("Szybki wpis · "+SLOTMAP[slot]);
-  shBody.innerHTML=`<div class="fLab" style="margin-top:0">Typowe dania poza domem</div>
-    <div class="qPre">${QUICK.map((q,i)=>`<button class="chip" data-qpre="${i}">${esc(q[0])} <span class="num">${q[1]}</span></button>`).join("")}</div>
+  const QL = slot==="przekaska" ? QUICK_SNACK : QUICK;
+  shBody.innerHTML=`<div class="fLab" style="margin-top:0">${slot==="przekaska"?"Typowe przekąski":"Typowe dania poza domem"}</div>
+    <div class="qPre">${QL.map((q,i)=>`<button class="chip" data-qpre="${i}">${esc(q[0])} <span class="num">${q[1]}</span></button>`).join("")}</div>
     ${quickForm()}`;
-  shBody.querySelectorAll("[data-qpre]").forEach(b=>b.onclick=()=>{ const q=QUICK[+b.dataset.qpre];
+  shBody.querySelectorAll("[data-qpre]").forEach(b=>b.onclick=()=>{ const q=QL[+b.dataset.qpre];
     [["qN",q[0]],["qK",q[1]],["qB",q[2]],["qT",q[3]],["qW",q[4]]].forEach(([id,v])=>document.getElementById(id).value=v); });
   const qe=document.getElementById("qEst"); if(qe) qe.onclick=quickEstimate;
   quickFoot(slot);
@@ -3346,7 +3358,9 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-s
 .cvActs button{min-height:46px;border-radius:14px;background:rgba(255,255,255,.1);color:#fff;font-weight:600;font-size:14px}
 .cvLeft{font-size:13px;color:rgba(255,255,255,.66);margin:0 0 14px}
 .cvWin{width:100%;min-height:52px;border-radius:999px;background:#4CD07A;color:#0D1A12;font-weight:700;font-size:16px}
-.cvEat{width:100%;min-height:46px;margin-top:6px;color:rgba(255,255,255,.7);font-size:14px;font-weight:600}
+.cvEatL{font-size:13px;color:rgba(255,255,255,.6);margin:14px 0 6px}
+.cvEats{display:flex;gap:8px}
+.cvEats button{flex:1;min-height:46px;border-radius:14px;border:1px solid rgba(255,255,255,.22);color:#fff;font-size:14px;font-weight:600}
 @media (prefers-reduced-motion:reduce){#cvRing{transition:none}}
 </style>
 
