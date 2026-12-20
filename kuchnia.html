@@ -7,10 +7,12 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Coach">
-<meta name="theme-color" content="#E9EDEA" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#111814" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F2F1EE" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F0F10" media="(prefers-color-scheme: dark)">
 <style>:root{padding-top:env(safe-area-inset-top,0px)}</style>
 <title>Personal Coach</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 /* Personal Coach (Kuchnia i trening) — jedna kolumna na telefon, karty na zielonkawo-szarym tle; kolory dyscyplin jak w planie */
 :root{
@@ -3180,6 +3182,34 @@ document.documentElement.lang="pl";
 .scLink{width:100%;background:none;border:none;color:var(--muted);padding:12px;font-weight:600;cursor:pointer;margin-top:6px}
 .scNF{background:var(--water-soft);color:var(--water);border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:10px}
 </style>
+<style>
+/* ---- Skórka 2026-12: ten sam układ, nowy wygląd (neutralne tło, białe karty, szeryfowe liczby) ---- */
+:root{--bg:#F2F1EE;--surface:#FFFFFF;--ink:#151515;--muted:#6B6A66;--line:#E6E4DF;--line-soft:#F0EEEA;--field:#FAFAF8;--press:#F3F2EF;
+ --green-soft:#E2F0E7;--navbg:rgba(242,241,238,.94);--pill:#141416;--on-pill:#FFFFFF;
+ --serif:"Instrument Serif",Georgia,"Times New Roman",serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0F0F10;--surface:#1B1B1D;--ink:#F1F0EC;--muted:#A3A29D;--line:#2C2C2F;--line-soft:#242427;--field:#17171A;--press:#26262A;
+ --green-soft:#1D3127;--navbg:rgba(15,15,16,.94);--pill:#F1F0EC;--on-pill:#141416}}
+:root[data-theme="dark"]{--bg:#0F0F10;--surface:#1B1B1D;--ink:#F1F0EC;--muted:#A3A29D;--line:#2C2C2F;--line-soft:#242427;--field:#17171A;--press:#26262A;
+ --green-soft:#1D3127;--navbg:rgba(15,15,16,.94);--pill:#F1F0EC;--on-pill:#141416}
+body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+.slot,.water,.weigh,.set{border-radius:22px;border-color:var(--line)}
+.coachNote{border-radius:22px}
+.big,.cd,.bigS,.datebar .dd{font-family:var(--serif);font-weight:400;letter-spacing:0}
+.big{font-size:58px}.cd{font-size:56px}.bigS{font-size:32px;line-height:1.05}.datebar .dd{font-size:22px}
+.arw{border-radius:999px}
+.seg{border-radius:999px}.seg button{border-radius:999px}
+.seg button[aria-pressed="true"]{background:var(--pill);color:var(--on-pill)}
+/* karta kalorii: ciemna */
+.hero{background:#141416;border:0;border-radius:24px;color:#F2F2F2;
+ --ink:#F2F2F2;--muted:rgba(255,255,255,.66);--line:rgba(255,255,255,.14);--line-soft:rgba(255,255,255,.12);--green-soft:rgba(255,255,255,.12);--green:#4CD07A;--green-mid:#8FCFAA;--over:#FF7A5C}
+/* gotowość: gradient */
+.ready{background:linear-gradient(150deg,#9b1d5a,#e0457b);border:0;border-radius:24px;color:#fff}
+.ready>div{border-left-color:rgba(255,255,255,.2)}
+.ready b{font-family:var(--serif);font-weight:400;font-size:32px;line-height:1.05}
+.ready .rl,.ready .rs{color:rgba(255,255,255,.78)}
+.raceA{background:linear-gradient(160deg,#d9591f,#f08a3c);border-color:transparent;color:#fff}
+</style>
+
 <div id="scModal">
   <div id="scTop"><span id="scTitle">Skanuj produkt</span><button id="scX" aria-label="Zamknij">✕</button></div>
   <div id="scCam">
