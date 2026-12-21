@@ -2202,6 +2202,11 @@ function indexCoach(){
   CO.byDate=by;
 }
 const coDay=d=>CO.byDate[d]||{items:[],extra:[],notes:[],trips:[],acts:[]};
+function raceLine(t){
+  const up=races().filter(r=>r.date>=t).slice(0,2); if(!up.length) return "";
+  return `<div class="raceLine">${up.map(r=>{const n=dayDiff(t,r.date);
+    return `<span><b class="num">${n===0?"dziś":n===1?"jutro":"za "+n+" dni"}</b> ${esc(r.name)}</span>`}).join("")}</div>`;
+}
 const races=()=>CO.plan.filter(e=>/^RACE/.test(e.category)).sort((a,b)=>a.date<b.date?-1:1);
 const comply=(ev,act)=>!act?0:!ev.moving_time?100:Math.min(100,Math.round(act.moving_time/ev.moving_time*100));
 
@@ -2404,6 +2409,7 @@ function coachDayCard(){
     <div class="slotHead"><div class="slotName">Trening</div><button class="slotKcal linkish" data-gocoach="week">Tydzień ›</button></div>
     ${D.items.length||D.extra.length?`<ul class="days">${D.items.map(it=>sesItem(dateISO,it,false)).join("")}${D.extra.map(a=>extraItem(dateISO,a,false)).join("")}</ul>`
       :`<div class="empty">${dateISO>=today?"Dziś bez treningu. Regeneracja też jest treningiem.":"Brak treningu tego dnia."}</div>`}
+    ${dateISO===today?raceLine(today):""}
   </div>
   <div class="duo">
     <div class="slot">
@@ -3039,6 +3045,7 @@ function viewProg(){
     </div>
     <div class="track" aria-label="Postęp do celu ${Math.round(pct)}%"><div class="fill" style="width:${pct}%"></div></div>
     <div class="wchart">${weightChart()}<div class="wtip" id="wTip" aria-live="polite"></div></div>
+    ${weightForecast()}
     <div class="wIn">
       <input class="fIn" id="wNew" type="text" inputmode="decimal" placeholder="np. 92,4" aria-label="Waga dziś w kg">
       <button class="add" style="margin:0" data-wsave="1">Zapisz dzisiejszą</button>
@@ -3072,6 +3079,28 @@ const opt15=()=>["—","1 — źle","2","3 — przeciętnie","4","5 — bardzo d
 function mac2(lab,val,goal,unit){
   return `<div class="bar"><div class="blbl"><span>${lab}</span><span class="num"><b>${val}</b> / ${goal} ${unit}</span></div>
   <div class="mtrack" style="height:6px"><div class="mfill" style="width:${Math.min(100,val/goal*100)}%;background:var(--green)"></div></div></div>`;
+}
+/* prognoza: trend z pomiarów z ostatnich 5 tygodni (regresja liniowa), data dojścia do celu */
+function weightForecast(){
+  const ws=Object.keys(WEIGHTS).sort(); if(!ws.length) return "";
+  const last=ws[ws.length-1], pts=ws.filter(d=>dayDiff(d,last)<=35).map(d=>({x:dayDiff(last,d),v:WEIGHTS[d]}));
+  const span=pts.length?-pts[0].x:0;
+  let html;
+  if(pts.length<3||span<10) html=`Prognoza pojawi się, gdy będą co najmniej 3 pomiary z 2 tygodni.`;
+  else{
+    const mx=mean(pts.map(p=>p.x)), mv=mean(pts.map(p=>p.v));
+    const slope=pts.reduce((a,p)=>a+(p.x-mx)*(p.v-mv),0)/pts.reduce((a,p)=>a+(p.x-mx)**2,0)*7; // kg/tydz.
+    const now=mv+slope/7*(0-mx);
+    if(now<=W_GOAL) html=`<b>Cel ${W_GOAL} kg osiągnięty.</b>`;
+    else if(slope>-0.1) html=`Trend z ostatnich tygodni: <b>${slope>0?"+":"−"}${kg(Math.abs(slope))} kg/tydz.</b> — na razie bez spadku, prognozy brak. Wystarczy wrócić do limitu kalorii.`;
+    else{
+      const wk=(now-W_GOAL)/-slope, d=addDays(last,Math.round(wk*7)), dt=new Date(d+"T12:00:00");
+      const M=["stycznia","lutego","marca","kwietnia","maja","czerwca","lipca","sierpnia","września","października","listopada","grudnia"];
+      const bday=d<=settings.born.replace(/^\d{4}/,"2027");
+      html=`Przy obecnym tempie (<b>−${kg(-slope)} kg/tydz.</b>) ${W_GOAL} kg ok. <b>${dt.getDate()} ${M[dt.getMonth()]} ${dt.getFullYear()}</b>${bday?" — przed 50. urodzinami.":"."}`;
+    }
+  }
+  return `<div class="wFc">${html}</div>`;
 }
 function weightChart(){
   const pts=Object.keys(WEIGHTS).sort().map(d=>({d,v:WEIGHTS[d],x:dayDiff(PLAN_START,d)}));
@@ -3362,6 +3391,27 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-s
 .cvEats{display:flex;gap:8px}
 .cvEats button{flex:1;min-height:46px;border-radius:14px;border:1px solid rgba(255,255,255,.22);color:#fff;font-size:14px;font-weight:600}
 @media (prefers-reduced-motion:reduce){#cvRing{transition:none}}
+
+/* prognoza wagi i odliczanie */
+.wFc{font-size:13.5px;margin-top:8px;padding:10px 12px;border-radius:14px;background:var(--line-soft)}
+.raceLine{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line-soft)}
+.raceLine span{font-size:12.5px;border-radius:999px;padding:5px 11px;background:var(--line-soft);color:var(--muted)}
+.raceLine b{color:var(--ink);font-weight:650}
+.raceLine span:first-child{background:var(--pill);color:var(--on-pill);opacity:.92}
+.raceLine span:first-child b{color:inherit}
+/* zakładka Trening */
+.ph1{font-family:var(--serif);font-weight:400;font-size:44px;line-height:1.02;letter-spacing:0}
+.tstats b{font-family:var(--serif);font-weight:400;font-size:30px;line-height:1.05;letter-spacing:0}
+.slot.wx{background:linear-gradient(155deg,#173f6e,#2f86c4);border:0;color:#fff}
+.slot.wx .slotName{color:#fff}
+.slot.wx .slotKcal,.slot.wx .setSub,.slot.wx .wxN,.slot.wx .wxS{color:rgba(255,255,255,.75)}
+.slot.wx .wxD{background:rgba(255,255,255,.13)}
+.slot.wx .wxD.bad{background:rgba(255,110,80,.42)}
+.slot.wx .wxB{color:#b9f3cc}
+.bb{border-radius:9px}
+.msg.me{background:var(--pill);color:var(--on-pill)}
+.msg.co{border-radius:18px;border-bottom-left-radius:6px}
+@media (max-width:380px){.tstats b{font-size:24px}}
 </style>
 
 <div id="scModal">
